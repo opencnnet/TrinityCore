@@ -93,6 +93,9 @@ struct RespawnInfoWithHandle : RespawnInfo
 
 Map::~Map()
 {
+    while (FarSpellCallback* callback = _farSpellCallbacks.Dequeue())
+        delete callback;
+
     // Delete all waiting spawns, else there will be a memory leak
     // This doesn't delete from database.
     UnloadAllRespawnInfos();
@@ -2552,20 +2555,17 @@ ObjectGuidGenerator& Map::GetGuidSequenceGenerator(HighGuid high)
     return _guidGenerators.try_emplace(high, high).first->second;
 }
 
-void Map::AddFarSpellCallback(FarSpellCallback&& callback)
+void Map::AddFarSpellCallback(std::function<void(Map*)>&& callback)
 {
-    _farSpellCallbacks.Enqueue(new FarSpellCallback(std::move(callback)));
+    _farSpellCallbacks.Enqueue(new FarSpellCallback{ .Func = std::move(callback) });
 }
 
 void Map::DelayedUpdate(uint32 t_diff)
 {
+    while (FarSpellCallback* callback = _farSpellCallbacks.Dequeue())
     {
-        FarSpellCallback* callback;
-        while (_farSpellCallbacks.Dequeue(callback))
-        {
-            (*callback)(this);
-            delete callback;
-        }
+        callback->Func(this);
+        delete callback;
     }
 
     RemoveAllObjectsInRemoveList();
@@ -2927,7 +2927,7 @@ TransferAbortParams InstanceMap::CannotEnter(Player* player)
     }
 
     // cannot enter while an encounter is in progress (unless this is a relog, in which case it is permitted)
-    if (!player->IsLoading() && IsRaid() && GetInstanceScript() && GetInstanceScript()->IsEncounterInProgress())
+    if (!player->IsLoading() && GetInstanceScript() && GetInstanceScript()->IsEncounterInProgress())
         return TRANSFER_ABORT_ZONE_IN_COMBAT;
 
     if (i_instanceLock)
@@ -3906,16 +3906,16 @@ Corpse* Map::ConvertCorpseToBones(ObjectGuid const& ownerGuid, bool insignia /*=
         bones->Create(corpse->GetGUID().GetCounter(), this);
 
         bones->ReplaceAllCorpseDynamicFlags(corpse->GetCorpseDynamicFlags());
-        bones->SetOwnerGUID(corpse->m_corpseData->Owner);
-        bones->SetPartyGUID(corpse->m_corpseData->PartyGUID);
-        bones->SetGuildGUID(corpse->m_corpseData->GuildGUID);
-        bones->SetDisplayId(corpse->m_corpseData->DisplayID);
-        bones->SetRace(corpse->m_corpseData->RaceID);
-        bones->SetSex(corpse->m_corpseData->Sex);
-        bones->SetClass(corpse->m_corpseData->Class);
-        bones->SetCustomizations(Trinity::Containers::MakeIteratorPair(corpse->m_corpseData->Customizations.begin(), corpse->m_corpseData->Customizations.end()));
-        bones->ReplaceAllFlags(corpse->m_corpseData->Flags | CORPSE_FLAG_BONES);
-        bones->SetFactionTemplate(corpse->m_corpseData->FactionTemplate);
+        bones->SetOwnerGUID(corpse->GetOwnerGUID());
+        bones->SetPartyGUID(corpse->GetPartyGUID());
+        bones->SetGuildGUID(corpse->GetGuildGUID());
+        bones->SetDisplayId(corpse->GetDisplayId());
+        bones->SetRace(corpse->GetRace());
+        bones->SetSex(corpse->GetSex());
+        bones->SetClass(corpse->GetClass());
+        bones->SetCustomizations(corpse->GetCustomizations());
+        bones->ReplaceAllCorpseFlags(corpse->GetCorpseFlags() | CORPSE_FLAG_BONES);
+        bones->SetFactionTemplate(corpse->GetFactionTemplate());
 
         bones->Relocate(corpse->GetPositionX(), corpse->GetPositionY(), corpse->GetPositionZ(), corpse->GetOrientation());
 

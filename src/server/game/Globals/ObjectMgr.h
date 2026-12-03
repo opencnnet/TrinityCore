@@ -51,6 +51,8 @@ class Vehicle;
 class Map;
 enum class GossipOptionFlags : int32;
 enum class GossipOptionNpc : uint8;
+enum class GossipOptionDefaultAction : uint8;
+enum class SummonPropertiesEffectValueType : uint8;
 struct AccessRequirement;
 struct DeclinedName;
 struct FactionEntry;
@@ -521,6 +523,7 @@ typedef std::unordered_map<uint32, PageTextLocale> PageTextLocaleContainer;
 typedef std::unordered_map<uint32, std::vector<uint32>> UiMapQuestLinesMap;
 typedef std::unordered_map<uint32, std::vector<uint32>> UiMapQuestsMap;
 typedef std::unordered_map<uint32, VehicleSeatAddon> VehicleSeatAddonContainer;
+typedef std::unordered_map<uint32, SummonPropertiesEffectValueType> SummonPropertiesAddonContainer;
 
 struct GossipMenuItemsLocale
 {
@@ -759,6 +762,13 @@ struct GossipMenuItems
     ConditionsReference Conditions;
 };
 
+struct GossipMenuItemsAddon
+{
+    uint32                      MenuID;
+    uint32                      OrderIndex;
+    GossipOptionDefaultAction   DefaultAction;
+};
+
 struct GossipMenus
 {
     uint32              MenuID;
@@ -776,6 +786,7 @@ typedef std::multimap<uint32, GossipMenus> GossipMenusContainer;
 typedef std::pair<GossipMenusContainer::const_iterator, GossipMenusContainer::const_iterator> GossipMenusMapBounds;
 typedef std::pair<GossipMenusContainer::iterator, GossipMenusContainer::iterator> GossipMenusMapBoundsNonConst;
 typedef std::multimap<uint32, GossipMenuItems> GossipMenuItemsContainer;
+typedef std::multimap<uint32, GossipMenuItemsAddon> GossipMenuItemsAddonContainer;
 typedef std::unordered_map<uint32, GossipMenuAddon> GossipMenuAddonContainer;
 
 struct QuestPOIBlobPoint
@@ -983,7 +994,7 @@ class TC_GAME_API ObjectMgr
 
         typedef std::unordered_map<uint32, uint32> AreaTriggerScriptContainer;
 
-        typedef std::unordered_map<uint64, AccessRequirement> AccessRequirementContainer;
+        typedef std::unordered_map<std::pair<uint32, Difficulty>, AccessRequirement> AccessRequirementContainer;
 
         typedef std::set<uint32> EventContainer;
         typedef std::unordered_map<uint32, uint32> EventScriptContainer;
@@ -1263,6 +1274,7 @@ class TC_GAME_API ObjectMgr
         void LoadVehicleTemplate();
         void LoadVehicleAccessories();
         void LoadVehicleSeatAddon();
+        void LoadSummonPropertiesAddon();
 
         void LoadNPCText();
 
@@ -1300,6 +1312,7 @@ class TC_GAME_API ObjectMgr
         void LoadGossipMenu();
         void LoadGossipMenuItems();
         void LoadGossipMenuAddon();
+        void LoadGossipMenuItemsAddon();
 
         void LoadVendors();
         void LoadTrainers();
@@ -1601,6 +1614,8 @@ class TC_GAME_API ObjectMgr
             return nullptr;
         }
 
+        GossipMenuItemsAddon const* GetGossipMenuItemAddon(uint32 menuId, uint32 orderIndex);
+
         // for wintergrasp only
         GraveyardContainer GraveyardStore;
 
@@ -1649,6 +1664,8 @@ class TC_GAME_API ObjectMgr
 
             return &itr->second;
         }
+
+        SummonPropertiesEffectValueType GetSummonPropertiesEffectValueType(uint32 summonPropertiesId) const;
 
         void LoadRaceAndClassExpansionRequirements();
 
@@ -1718,6 +1735,7 @@ class TC_GAME_API ObjectMgr
         GossipMenusContainer _gossipMenusStore;
         GossipMenuItemsContainer _gossipMenuItemsStore;
         GossipMenuAddonContainer _gossipMenuAddonStore;
+        GossipMenuItemsAddonContainer _gossipMenuItemsAddonStore;
         PointOfInterestContainer _pointsOfInterestStore;
 
         QuestPOIContainer _questPOIStore;
@@ -1868,6 +1886,9 @@ class TC_GAME_API ObjectMgr
 
         std::set<uint32> _transportMaps; // Helper container storing map ids that are for transports only, loaded from gameobject_template
         VehicleSeatAddonContainer _vehicleSeatAddonStore;
+
+        SummonPropertiesAddonContainer _summonPropertiesAddonStore;
+
 };
 
 #define sObjectMgr ObjectMgr::instance()

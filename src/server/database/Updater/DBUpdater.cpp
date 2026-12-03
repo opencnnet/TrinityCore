@@ -364,37 +364,34 @@ void DBUpdater<T>::ApplyFile(DatabaseWorkerPool<T>& pool, std::string const& hos
     Path const& path)
 {
     std::vector<std::string> args;
-    args.reserve(9);
+    args.reserve(12);
 
     // CLI Client connection info
-    args.emplace_back("-h" + host);
+    if (host == ".")
+    {
+        // Named pipes (Windows) / sockets (Unix)
+#if TRINITY_PLATFORM == TRINITY_PLATFORM_WINDOWS
+        args.emplace_back("-h.");
+        args.emplace_back("--protocol=PIPE");
+#else
+        // change host to "localhost" to match what the unix mysql CLI client expects
+        args.emplace_back("-hlocalhost");
+        args.emplace_back("--protocol=SOCKET");
+        args.emplace_back("-S" + port_or_socket);
+#endif
+    }
+    else
+    {
+        // TCP
+        args.emplace_back("-h" + host);
+        args.emplace_back("--protocol=TCP");
+        args.emplace_back("-P" + port_or_socket);
+    }
+
     args.emplace_back("-u" + user);
 
     if (!password.empty())
         args.emplace_back("-p" + password);
-
-    // Check if we want to connect through ip or socket (Unix only)
-#ifdef _WIN32
-
-    if (host == ".")
-        args.emplace_back("--protocol=PIPE");
-    else
-        args.emplace_back("-P" + port_or_socket);
-
-#else
-
-    if (!std::isdigit(port_or_socket[0]))
-    {
-        // We can't check if host == "." here, because it is named localhost if socket option is enabled
-        args.emplace_back("-P0");
-        args.emplace_back("--protocol=SOCKET");
-        args.emplace_back("-S" + port_or_socket);
-    }
-    else
-        // generic case
-        args.emplace_back("-P" + port_or_socket);
-
-#endif
 
     // Set the default charset to utf8
     args.emplace_back("--default-character-set=utf8mb4");
