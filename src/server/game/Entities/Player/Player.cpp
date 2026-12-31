@@ -7738,11 +7738,11 @@ void Player::DuelComplete(DuelCompleteType type)
     if (type != DUEL_INTERRUPTED)
     {
         WorldPackets::Duel::DuelWinner duelWinner;
-        duelWinner.BeatenName = (type == DUEL_WON ? opponent : this)->GetName();
-        duelWinner.WinnerName = (type == DUEL_WON ? this : opponent)->GetName();
-        duelWinner.BeatenVirtualRealmAddress = (type == DUEL_WON ? opponent : this)->m_playerData->VirtualPlayerRealm;
-        duelWinner.WinnerVirtualRealmAddress = (type == DUEL_WON ? this : opponent)->m_playerData->VirtualPlayerRealm;
-        duelWinner.Fled = type != DUEL_WON;
+        duelWinner.BeatenName = GetName();
+        duelWinner.WinnerName = opponent->GetName();
+        duelWinner.BeatenVirtualRealmAddress = m_playerData->VirtualPlayerRealm;
+        duelWinner.WinnerVirtualRealmAddress = opponent->m_playerData->VirtualPlayerRealm;
+        duelWinner.Fled = type == DUEL_FLED;
 
         SendMessageToSet(duelWinner.Write(), true);
     }
@@ -8763,7 +8763,7 @@ void Player::CastItemCombatSpell(DamageInfo const& damageInfo, Item* item, ItemT
             ApplySpellMod(spellInfo, SpellModOp::ProcChance, chance);
 
             // Shiv has 100% chance to apply the poison
-            if (FindCurrentSpellBySpellId(5938) && e_slot == TEMP_ENCHANTMENT_SLOT)
+            if (FindCurrentSpellBySpellId(5938) && (e_slot == TEMP_ENCHANTMENT_SLOT || e_slot == IMBUE_ENCHANTMENT_SLOT))
                 chance = 100.0f;
 
             if (roll_chance(chance))
@@ -13879,7 +13879,7 @@ void Player::SendItemPassives()
     SendDirectMessage(sendItemPassives.Write());
 }
 
-void Player::SendNewItem(Item* item, uint32 quantity, bool pushed, bool created, bool broadcast /*= false*/, uint32 dungeonEncounterId /*= 0*/)
+void Player::SendNewItem(Item* item, uint32 quantity, bool pushed, bool created, bool broadcast /*= false*/, bool sendChatMessage /*= true*/, uint32 dungeonEncounterId /*= 0*/)
 {
     if (!item)  // prevent crash
         return;
@@ -13907,7 +13907,7 @@ void Player::SendNewItem(Item* item, uint32 quantity, bool pushed, bool created,
     packet.ItemGUID = item->GetGUID();
 
     packet.Pushed = pushed;
-    packet.ChatNotifyType = WorldPackets::Item::ItemPushResult::DISPLAY_TYPE_NORMAL;
+    packet.ChatNotifyType = sendChatMessage ? WorldPackets::Item::ItemPushResult::DISPLAY_TYPE_NORMAL : WorldPackets::Item::ItemPushResult::DISPLAY_TYPE_HIDDEN;
     packet.Created = created;
     //packet.IsBonusRoll;
 
@@ -25177,6 +25177,12 @@ void Player::SendInitialPacketsAfterAddToMap()
     if (HasAuraType(SPELL_AURA_DISABLE_INERTIA))
         setCompoundState.StateChanges.emplace_back(SMSG_MOVE_DISABLE_INERTIA, m_movementCounter++);
 
+    if (Vehicle const* vehicleKit = GetVehicleKit())
+    {
+        WorldPackets::Movement::MoveStateChange& stateChange = setCompoundState.StateChanges.emplace_back(SMSG_MOVE_SET_VEHICLE_REC_ID, m_movementCounter++);
+        stateChange.VehicleRecID = vehicleKit->GetVehicleInfo()->ID;
+    }
+
     if (!setCompoundState.StateChanges.empty())
     {
         setCompoundState.MoverGUID = GetGUID();
@@ -27262,7 +27268,7 @@ void Player::StoreLootItem(ObjectGuid lootWorldObjectGuid, uint8 lootSlot, Loot*
             // if aeLooting then we must delay sending out item so that it appears properly stacked in chat
             if (!aeResult || !newitem)
             {
-                SendNewItem(newitem, uint32(item->count), false, false, true, loot->GetDungeonEncounterId());
+                SendNewItem(newitem, uint32(item->count), false, false, true, true, loot->GetDungeonEncounterId());
                 UpdateCriteria(CriteriaType::LootItem, item->itemid, item->count);
                 UpdateCriteria(CriteriaType::GetLootByType, item->itemid, item->count, GetLootTypeForClient(loot->loot_type));
                 UpdateCriteria(CriteriaType::LootAnyItem, item->itemid, item->count);
@@ -30168,12 +30174,6 @@ void Player::SendMovementSetCollisionHeight(float height, WorldPackets::Movement
     setCollisionHeight.ScaleDuration = m_unitData->ScaleDuration;
     setCollisionHeight.Reason = reason;
     SendDirectMessage(setCollisionHeight.Write());
-
-    WorldPackets::Movement::MoveUpdateCollisionHeight updateCollisionHeight;
-    updateCollisionHeight.Status = &m_movementInfo;
-    updateCollisionHeight.Height = height;
-    updateCollisionHeight.Scale = GetObjectScale();
-    SendMessageToSet(updateCollisionHeight.Write(), false);
 }
 
 void Player::SendPlayerChoice(ObjectGuid sender, int32 choiceId)
